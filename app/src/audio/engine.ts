@@ -2,6 +2,7 @@
 // (interface de áudio/microfone) ou um loop de teste, volume geral e medidores.
 import { rawCatalog, type CoreInfo } from '../catalog/catalog';
 import type { Preset } from '../presets/presets';
+import { deleteStoredIr, loadStoredIrs, saveStoredIr } from './irStore';
 
 export const SAMPLE_RATE = 44100;
 
@@ -24,6 +25,14 @@ export class AudioEngine {
   private source: AudioNode | null = null;
   private stream: MediaStream | null = null;
   private irCache = new Map<string, Float32Array>();
+  /** IRs do usuário guardados no navegador; carregados uma vez, antes do primeiro uso. */
+  private userIrs = new Set<string>();
+  readonly irsLoaded: Promise<void> = loadStoredIrs().then((m) =>
+    m.forEach((v, k) => {
+      this.irCache.set(k, v);
+      this.userIrs.add(k);
+    }),
+  );
   private lastPreset: Preset | null = null;
 
   info: CoreInfo | null = null;
@@ -154,6 +163,7 @@ export class AudioEngine {
   async sendPreset(p: Preset): Promise<void> {
     this.lastPreset = p;
     if (!this.node) return;
+    await this.irsLoaded;
     const irs: Record<number, Float32Array> = {};
     for (let i = 0; i < p.slots.length; i++) {
       const name = p.slots[i].ir;
@@ -165,18 +175,38 @@ export class AudioEngine {
     this.node.port.postMessage({ type: 'preset', preset: p, irs });
   }
 
-  /** Lista os IRs conhecidos (os embutidos e os carregados pelo usuário nesta sessão). */
+  /** Lista os IRs conhecidos: o embutido e os carregados pelo usuário (guardados no navegador). */
   irNames(): string[] {
-    return Array.from(new Set(['cookie-monster.wav', ...this.irCache.keys()]));
+    return Array.from(new Set(['cookie-monster.wav', ...this.userIrs]));
   }
 
-  /** Carrega um WAV de IR escolhido pelo usuário; devolve o nome com que ficou guardado. */
-  async addIrFile(file: File): Promise<string> {
-    this.irCache.set(file.name, await this.decodeMono(await file.arrayBuffer()));
-    return file.name;
+  /** IR carregado pelo usuário (pode ser esquecido), e não o embutido. */
+  isUserIr(name: string): boolean {
+    return this.userIrs.has(name);
+  }
+
+  /** Carrega um WAV de IR escolhido pelo usuário e guarda no navegador; devolve o nome com que ficou guardado. */
+  async addIrFile(file: File): Promise<{ name: string; stored: boolean }> {
+    await this.irsLoaded;
+    const samples = await this.decodeMono(await file.arrayBuffer());
+    this.irCache.set(file.name, samples);
+    this.userIrs.add(file.name);
+    const stored = await saveStoredIr(file.name, samples).then(
+      () => true,
+      () => false,
+    );
+    return { name: file.name, stored };
+  }
+
+  /** Apaga um IR do usuário deste navegador. */
+  async forgetIr(name: string): Promise<void> {
+    this.irCache.delete(name);
+    this.userIrs.delete(name);
+    await deleteStoredIr(name).catch(() => {});
   }
 
   private async getIr(name: string): Promise<Float32Array> {
+    await this.irsLoaded;
     const hit = this.irCache.get(name);
     if (hit) return hit;
     const r = await fetch(`${import.meta.env.BASE_URL}irs/${encodeURIComponent(name)}`);

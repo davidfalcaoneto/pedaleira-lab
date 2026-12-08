@@ -56,6 +56,13 @@ cd app && npm run dev             # abre em http://localhost:5173
 5. **No editor**: clique num bloco da cadeia para editar, duplo clique liga e desliga, ◀ ▶ movem, ⇄ troca, ✕ remove,
    **+** inclui. Efeitos que estourariam a memória do pedal aparecem desabilitados no seletor.
 
+## O que fica guardado no navegador
+
+Presets do usuário, lugar de cada preset nos bancos, MIDI, nomes similares e tema ficam no `localStorage`. Os IRs
+carregados (WAV) ficam no IndexedDB, já convertidos para mono a 44,1 kHz. Tudo vale só para este navegador e este
+endereço: o site publicado e o `localhost` têm dados separados, e limpar os dados de navegação apaga tudo. Para levar
+um preset a outro lugar, use **Exportar**.
+
 ## Controlador de pé por Bluetooth (Chocolate Plus)
 
 1. Ligue a Chocolate Plus com o Bluetooth ativo. **Não** a pareie nas configurações do Windows: o app conecta direto,

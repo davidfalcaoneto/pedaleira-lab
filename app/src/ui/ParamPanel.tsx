@@ -27,10 +27,12 @@ interface Props {
   onRemove: () => void;
   onIr: (name: string) => void;
   onIrFile: (file: File) => void;
+  /** apaga do navegador um IR carregado pelo usuário */
+  onIrForget: (name: string) => void;
 }
 
 export function ParamPanel(props: Props) {
-  const { slot, similar, index, count, activeParam, fs, manualStomps, onFs, onFsAuto, irNames, onKnob, onToggle, onMove, onReplace, onRemove, onIr, onIrFile } = props;
+  const { slot, similar, index, count, activeParam, fs, manualStomps, onFs, onFsAuto, irNames, onKnob, onToggle, onMove, onReplace, onRemove, onIr, onIrFile, onIrForget } = props;
   const fx = slot ? effectOf(slot.type) : undefined;
   if (!slot || !fx) return <div className="page page-empty">Toque em + para incluir o primeiro bloco.</div>;
   const color = colorOf(slot.type);
@@ -124,11 +126,13 @@ export function ParamPanel(props: Props) {
             <div className="knob-label">IR DO GABINETE</div>
             <select value={slot.ir ?? ''} onChange={(e) => onIr(e.target.value)}>
               <option value="">(nenhum: passa direto)</option>
-              {irNames.map((n) => (
+              {irNames.map((n, i) => (
                 <option key={n} value={n}>
                   {n}
+                  {i === 0 ? ' (embutido)' : ''}
                 </option>
               ))}
+              {slot.ir && !irNames.includes(slot.ir) && <option value={slot.ir}>{slot.ir} (não carregado)</option>}
             </select>
             <label className="file-button">
               Carregar WAV…
@@ -142,7 +146,14 @@ export function ParamPanel(props: Props) {
                 }}
               />
             </label>
-            <small>Usa as primeiras 512 amostras a 44,1 kHz, como no pedal.</small>
+            {slot.ir && irNames.indexOf(slot.ir) > 0 && (
+              <button className="mini" onClick={() => onIrForget(slot.ir!)}>
+                Apagar este IR do navegador
+              </button>
+            )}
+            <small>
+              Usa as primeiras 512 amostras a 44,1 kHz, como no pedal. Os IRs carregados ficam guardados neste navegador.
+            </small>
           </div>
         )}
       </div>

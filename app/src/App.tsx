@@ -124,6 +124,10 @@ export default function App() {
   const [inputId, setInputId] = useState<string>('');
   const [picker, setPicker] = useState<{ mode: 'add' | 'replace'; slot: number } | null>(null);
   const [irNames, setIrNames] = useState<string[]>(() => engine.current.irNames());
+  // IRs guardados no navegador aparecem na lista assim que terminam de carregar
+  useEffect(() => {
+    void engine.current.irsLoaded.then(() => setIrNames(engine.current.irNames()));
+  }, []);
 
   // ---------- MIDI ----------
   // ---------- importação e nomes similares ----------
@@ -291,14 +295,21 @@ export default function App() {
   };
   const addIrFile = async (file: File) => {
     try {
-      const name = await engine.current.addIrFile(file);
+      const { name, stored } = await engine.current.addIrFile(file);
       setIrNames(engine.current.irNames());
+      if (!stored) setMessage(`O IR "${name}" vale só até fechar a página: o navegador não deixou guardar.`);
       const n = clone(preset);
       n.slots[slot].ir = name;
       commitStructural(n);
     } catch (err) {
       setMessage(`Não consegui ler o IR: ${String(err)}`);
     }
+  };
+  const forgetIr = async (name: string) => {
+    if (!window.confirm(`Apagar o IR "${name}" deste navegador? Presets que usam esse IR passam a tocar sem gabinete até você carregá-lo de novo.`)) return;
+    await engine.current.forgetIr(name);
+    setIrNames(engine.current.irNames());
+    void engine.current.sendPreset(preset);
   };
 
   // ---------- presets: salvar, importar, exportar ----------
@@ -873,6 +884,7 @@ export default function App() {
               onRemove={() => removeSlot(slot)}
               onIr={setIr}
               onIrFile={(f) => void addIrFile(f)}
+              onIrForget={(n) => void forgetIr(n)}
             />
 
             <div className="disp-foot">
