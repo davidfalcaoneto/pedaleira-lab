@@ -1,0 +1,10 @@
+{
+  "name": "Ambiente",
+  "slots": [
+    { "type": 29, "on": true, "knobs": [45, 40] },
+    { "type": 48, "on": true, "knobs": [30, 45, 50, 55, 55, 50, 85] },
+    { "type": 3,  "on": true, "knobs": [80, 60, 12000], "ir": "cookie-monster.wav" },
+    { "type": 42, "on": true, "knobs": [420, 45, 35, 30, 30, 20, 1] },
+    { "type": 19, "on": true, "knobs": [35, 45, 70, 1, 1] }
+  ]
+}

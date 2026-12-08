@@ -1,0 +1,11 @@
+{
+  "name": "Crunch",
+  "slots": [
+    { "type": 1,  "on": true, "knobs": [35] },
+    { "type": 9,  "on": true, "knobs": [30, 55, 60, 0] },
+    { "type": 49, "on": true, "knobs": [55, 50, 55, 50, 50, 50, 38] },
+    { "type": 3,  "on": true, "knobs": [80, 80, 9000], "ir": "cookie-monster.wav" },
+    { "type": 17, "on": true, "knobs": [30, 25, 340, 0, 0, 1] },
+    { "type": 19, "on": true, "knobs": [20, 50, 35, 1, 1] }
+  ]
+}

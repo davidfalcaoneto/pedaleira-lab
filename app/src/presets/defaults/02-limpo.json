@@ -1,0 +1,10 @@
+{
+  "name": "Limpo com chorus",
+  "slots": [
+    { "type": 30, "on": true, "knobs": [40, 50, 60, 55, 0] },
+    { "type": 45, "on": true, "knobs": [30, 50, 50, 55, 55, 55, 75] },
+    { "type": 3,  "on": true, "knobs": [80, 70, 11000], "ir": "cookie-monster.wav" },
+    { "type": 22, "on": true, "knobs": [60, 45] },
+    { "type": 20, "on": true, "knobs": [35, 25, 55, 1] }
+  ]
+}

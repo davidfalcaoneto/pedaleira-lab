@@ -1,0 +1,10 @@
+{
+  "name": "High gain",
+  "slots": [
+    { "type": 35, "on": true, "knobs": [45, 30, 90, 0] },
+    { "type": 57, "on": true, "knobs": [80, 0] },
+    { "type": 50, "on": true, "knobs": [65, 55, 45, 55, 55, 50, 35] },
+    { "type": 3,  "on": true, "knobs": [80, 90, 8000], "ir": "cookie-monster.wav" },
+    { "type": 17, "on": false, "knobs": [20, 20, 380, 0, 0, 1] }
+  ]
+}

@@ -1,0 +1,13 @@
+# Dependências baixadas por tools/fetch-deps.sh e npm
+vendor/
+app/node_modules/
+
+# Saídas de build
+build/
+app/dist/
+
+app/tsconfig.tsbuildinfo
+
+# Versionados de propósito (o GitHub Pages publica sem precisar do Emscripten):
+#   app/public/pedal_core.wasm e app/src/catalog/effects.json  -> gerados por wasm/build.sh
+#   app/public/irs/cookie-monster.wav                          -> CC0, baixado e conferido por tools/fetch-deps.sh

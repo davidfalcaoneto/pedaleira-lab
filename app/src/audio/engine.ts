@@ -1,0 +1,222 @@
+// Motor de áudio: AudioContext a 44,1 kHz (a taxa da engine), AudioWorklet com o núcleo DSP, entrada ao vivo
+// (interface de áudio/microfone) ou um loop de teste, volume geral e medidores.
+import { rawCatalog, type CoreInfo } from '../catalog/catalog';
+import type { Preset } from '../presets/presets';
+
+export const SAMPLE_RATE = 44100;
+
+export type InputSource = { kind: 'live'; deviceId?: string } | { kind: 'test' } | { kind: 'file'; file: File };
+
+export interface Meter {
+  inPeak: number;
+  outPeak: number;
+  faults: number;
+  /** o limitador de saída agiu nos últimos ~40 ms */
+  limiting: boolean;
+}
+
+type Listener<T> = (v: T) => void;
+
+export class AudioEngine {
+  private ctx: AudioContext | null = null;
+  private node: AudioWorkletNode | null = null;
+  private master: GainNode | null = null;
+  private source: AudioNode | null = null;
+  private stream: MediaStream | null = null;
+  private irCache = new Map<string, Float32Array>();
+  private lastPreset: Preset | null = null;
+
+  info: CoreInfo | null = null;
+  onReady: Listener<CoreInfo> = () => {};
+  onMeter: Listener<Meter> = () => {};
+  onApplied: Listener<{ ok: boolean; errors: string[] }> = () => {};
+  onError: Listener<string> = () => {};
+
+  get running(): boolean {
+    return this.ctx?.state === 'running';
+  }
+
+  /** Latência estimada de ida e volta em ms (entrada + processamento + saída), quando o navegador informa. */
+  get latencyMs(): number | null {
+    if (!this.ctx) return null;
+    const out = (this.ctx.baseLatency ?? 0) + ((this.ctx as AudioContext & { outputLatency?: number }).outputLatency ?? 0);
+    return out > 0 ? out * 1000 : null;
+  }
+
+  /** Cria o contexto e o worklet. Precisa ser chamado a partir de um clique (regra de autoplay do navegador). */
+  async start(): Promise<void> {
+    if (this.ctx) {
+      await this.ctx.resume();
+      return;
+    }
+    const ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' });
+    const base = import.meta.env.BASE_URL;
+    const [wasmBytes] = await Promise.all([
+      fetch(`${base}pedal_core.wasm`).then((r) => {
+        if (!r.ok) throw new Error('pedal_core.wasm não encontrado: rode wasm/build.sh');
+        return r.arrayBuffer();
+      }),
+      ctx.audioWorklet.addModule(`${base}pedal-worklet.js`),
+    ]);
+    const node = new AudioWorkletNode(ctx, 'pedal-processor', {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [2],
+      channelCount: 1,
+      channelCountMode: 'explicit',
+      channelInterpretation: 'discrete',
+      processorOptions: { wasmBytes, catalog: rawCatalog },
+    });
+    node.port.onmessage = (e: MessageEvent) => {
+      const m = e.data;
+      if (m.type === 'ready') {
+        this.info = m.info as CoreInfo;
+        this.onReady(this.info);
+      } else if (m.type === 'meter') this.onMeter(m as Meter);
+      else if (m.type === 'applied') this.onApplied(m);
+      else if (m.type === 'error') this.onError(m.message);
+    };
+    const master = ctx.createGain();
+    master.gain.value = 0.8;
+    node.connect(master).connect(ctx.destination);
+
+    this.ctx = ctx;
+    this.node = node;
+    this.master = master;
+    await ctx.resume();
+    if (this.lastPreset) await this.sendPreset(this.lastPreset);
+  }
+
+  async stop(): Promise<void> {
+    await this.ctx?.suspend();
+  }
+
+  async listInputs(): Promise<MediaDeviceInfo[]> {
+    const all = await navigator.mediaDevices.enumerateDevices();
+    return all.filter((d) => d.kind === 'audioinput');
+  }
+
+  /** Troca a fonte de entrada. Ao vivo: desliga eco, ruído e ganho automáticos do navegador (estragam a guitarra). */
+  async setSource(src: InputSource): Promise<void> {
+    const ctx = this.ctx;
+    if (!ctx || !this.node) throw new Error('áudio não iniciado');
+    this.disconnectSource();
+    if (src.kind === 'live') {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          deviceId: src.deviceId ? { exact: src.deviceId } : undefined,
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+          channelCount: { ideal: 1 },
+        },
+      });
+      this.stream = stream;
+      this.source = ctx.createMediaStreamSource(stream);
+    } else {
+      const buffer = src.kind === 'test' ? testRiff(ctx) : await ctx.decodeAudioData(await src.file.arrayBuffer());
+      const player = ctx.createBufferSource();
+      player.buffer = buffer;
+      player.loop = true;
+      player.start();
+      this.source = player;
+    }
+    this.source.connect(this.node);
+  }
+
+  private disconnectSource(): void {
+    if (this.source) {
+      if (this.source instanceof AudioBufferSourceNode) this.source.stop();
+      this.source.disconnect();
+      this.source = null;
+    }
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+  }
+
+  setMasterVolume(v: number): void {
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02);
+  }
+
+  setBypass(on: boolean): void {
+    this.node?.port.postMessage({ type: 'bypass', on });
+  }
+
+  setKnob(slot: number, param: number, value: number): void {
+    this.node?.port.postMessage({ type: 'knob', slot, param, value });
+  }
+
+  enable(slot: number, on: boolean): void {
+    this.node?.port.postMessage({ type: 'enable', slot, on });
+  }
+
+  /** Recria a cadeia inteira no núcleo (troca de preset, ou efeito incluído/removido/movido). */
+  async sendPreset(p: Preset): Promise<void> {
+    this.lastPreset = p;
+    if (!this.node) return;
+    const irs: Record<number, Float32Array> = {};
+    for (let i = 0; i < p.slots.length; i++) {
+      const name = p.slots[i].ir;
+      if (name) {
+        const samples = await this.getIr(name).catch(() => null);
+        if (samples) irs[i] = samples;
+      }
+    }
+    this.node.port.postMessage({ type: 'preset', preset: p, irs });
+  }
+
+  /** Lista os IRs conhecidos (os embutidos e os carregados pelo usuário nesta sessão). */
+  irNames(): string[] {
+    return Array.from(new Set(['cookie-monster.wav', ...this.irCache.keys()]));
+  }
+
+  /** Carrega um WAV de IR escolhido pelo usuário; devolve o nome com que ficou guardado. */
+  async addIrFile(file: File): Promise<string> {
+    this.irCache.set(file.name, await this.decodeMono(await file.arrayBuffer()));
+    return file.name;
+  }
+
+  private async getIr(name: string): Promise<Float32Array> {
+    const hit = this.irCache.get(name);
+    if (hit) return hit;
+    const r = await fetch(`${import.meta.env.BASE_URL}irs/${encodeURIComponent(name)}`);
+    if (!r.ok) throw new Error(`IR ${name} não encontrado`);
+    const samples = await this.decodeMono(await r.arrayBuffer());
+    this.irCache.set(name, samples);
+    return samples;
+  }
+
+  /** Decodifica e reamostra para 44,1 kHz (o decodeAudioData converte para a taxa do contexto); mistura para mono. */
+  private async decodeMono(bytes: ArrayBuffer): Promise<Float32Array> {
+    const ctx = this.ctx ?? new OfflineAudioContext(1, 1, SAMPLE_RATE);
+    const buf = await ctx.decodeAudioData(bytes);
+    const out = new Float32Array(buf.length);
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const ch = buf.getChannelData(c);
+      for (let i = 0; i < out.length; i++) out[i] += ch[i] / buf.numberOfChannels;
+    }
+    return out;
+  }
+}
+
+/** Loop de teste sem guitarra: acorde de Mi dedilhado (cordas por Karplus-Strong), 4 s. */
+function testRiff(ctx: BaseAudioContext): AudioBuffer {
+  const n = 4 * SAMPLE_RATE;
+  const buffer = ctx.createBuffer(1, n, SAMPLE_RATE);
+  const y = buffer.getChannelData(0);
+  let seed = 12345;
+  const rnd = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296) * 2 - 1;
+  const notes: [number, number][] = [
+    [82.41, 0], [123.47, 0.04], [164.81, 0.08], [82.41, 2.0], [123.47, 2.03], [164.81, 2.06],
+  ];
+  for (const [f, t0] of notes) {
+    const period = Math.round(SAMPLE_RATE / f);
+    const line = Float32Array.from({ length: period }, rnd);
+    for (let i = Math.round(t0 * SAMPLE_RATE), k = 0; i < n; i++, k++) {
+      const j = k % period;
+      y[i] += line[j] * 0.25;
+      line[j] = 0.4985 * (line[j] + line[(j + 1) % period]);
+    }
+  }
+  return buffer;
+}
