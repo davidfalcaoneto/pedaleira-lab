@@ -641,3 +641,87 @@ button.mini { padding: 4px 8px; font-size: 11px; }
 }
 
 .modal.picker { width: min(900px, 100%); }
+
+/* ---------- console de chão: tela + teclas à esquerda, painel de knobs à direita ---------- */
+.console { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.console-left, .console-right { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+/* tela */
+.lcd { padding: 10px; gap: 8px; }
+.lcd-bar {
+  display: flex; align-items: baseline; gap: 14px; padding: 8px 14px; border-radius: 8px; color: #fff;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 72%, #06121c), color-mix(in srgb, var(--c) 30%, #06121c));
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25);
+}
+.lcd-pos { font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+.lcd-name { flex: 1; min-width: 0; font-size: 26px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lcd-bar em { font-style: normal; font-size: 11px; border: 1px solid rgba(255, 255, 255, 0.8); border-radius: 4px; padding: 1px 6px; }
+.lcd-status { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lcd-status .dmeters { margin-left: auto; }
+.lcd-place { display: flex; justify-content: flex-end; }
+
+/* cadeia na tela: grade de 5 colunas, como os módulos de uma pedaleira */
+.lcd .grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; padding: 8px; overflow: visible; }
+.lcd .grid-wire, .lcd .grid-node { display: none; }
+.lcd .block { width: auto; height: 74px; padding: 14px 4px 6px; gap: 4px; border-radius: 8px; }
+.lcd .block.selected { transform: none; }
+.lcd .block .block-icon { width: 22px; height: 22px; }
+.lcd .block-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.lcd .block-approx { display: none; }
+.lcd .block-add { font-size: 24px; }
+
+/* teclas abaixo da tela */
+.softkeys { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.softkey {
+  min-width: 70px; height: 38px; padding: 0 10px; font-size: 11px; font-weight: 800; letter-spacing: 0.08em;
+  background: linear-gradient(180deg, var(--bank-btn), var(--hw-well)); border: 1px solid var(--chassis-edge);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+.softkey:active { transform: translateY(1px); box-shadow: none; }
+.softkey.on { color: var(--warm); border-color: var(--warm); }
+.softkey.bypass.on { background: var(--bad); border-color: var(--bad); color: #fff; }
+.softkey-bank {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 56px; height: 38px; line-height: 1;
+  background: var(--glass); border-radius: 6px; box-shadow: inset 0 0 0 2px var(--glass-ring);
+}
+.softkey-bank small { font-size: 8px; letter-spacing: 0.16em; color: var(--muted); }
+.softkey-bank strong { font-size: 20px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.softkey-knob { margin-left: auto; }
+.softkey-knob .knob-label, .softkey-knob .knob-value { color: var(--hw-label); }
+
+/* painel do bloco no chassi */
+.console-right .page { background: transparent; border: 0; padding: 0; min-height: 0; }
+.console-right .page-head {
+  margin-bottom: 14px; padding: 8px 10px; border-radius: 10px;
+  background: var(--glass); box-shadow: inset 0 0 0 2px var(--glass-ring); border-top: 3px solid var(--c);
+}
+.console-right .page-empty {
+  min-height: 160px; border-radius: 10px; background: var(--hw-well); border: 1px dashed var(--hw-well-border);
+}
+.console-right .page-body { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 6px; justify-items: center; }
+.console-right .switch, .console-right .ir-picker { grid-column: span 2; justify-self: stretch; }
+.console-right .knob-label, .console-right .knob-value { color: var(--hw-label); }
+
+/* botões de módulo com LED */
+.module-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); gap: 6px; }
+.module-btn {
+  height: 42px; padding: 5px 3px 4px; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  font-size: 9px; font-weight: 800; letter-spacing: 0.04em; color: var(--hw-label);
+  background: linear-gradient(180deg, var(--bank-btn), var(--hw-well)); border: 1px solid var(--chassis-edge);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+.module-btn span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.module-btn i { width: 70%; height: 4px; border-radius: 2px; background: var(--off-border); }
+.module-btn.on i { background: var(--c); box-shadow: 0 0 8px var(--c); }
+.module-btn.selected { border-color: var(--accent); }
+.module-btn:disabled { opacity: 0.35; }
+
+@media (max-width: 980px) {
+  .console { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .lcd .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .console-right .page-body { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .lcd-pos { font-size: 24px; }
+  .lcd-name { font-size: 20px; }
+}

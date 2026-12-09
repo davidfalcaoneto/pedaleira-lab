@@ -892,118 +892,143 @@ export default function App() {
             <i /><i /><i /><i />
           </div>
 
-          {/* ---------- tela grande ---------- */}
-          <div className="display">
-            <div className="disp-head">
-              <div className="disp-preset">
-                <span className="disp-bank">{curPos >= 0 ? `BANCO ${Math.floor(curPos / BANK_SIZE) + 1}` : 'SEM LUGAR'}</span>
-                <span className="disp-num" style={{ color: presetColor(preset) }}>{curPos >= 0 ? posLabel(curPos) : '—'}</span>
+          <div className="console">
+            {/* ---------- tela + teclas ---------- */}
+            <div className="console-left">
+              <div className="display lcd">
+                <div className="lcd-bar" style={{ '--c': presetColor(preset) } as React.CSSProperties}>
+                  <span className="lcd-pos">{curPos >= 0 ? posLabel(curPos) : '—'}</span>
+                  <span className="lcd-name">{preset.name}</span>
+                  {dirty && <em>editado</em>}
+                </div>
+                <div className="lcd-status">
+                  <span className={`pill${fsMode === 'stomp' ? ' warm' : ''}`}>{fsMode === 'preset' ? 'PRESET' : 'STOMP'}</span>
+                  <span className={`pill${midiOn ? ' ok' : ''}`} title={midiStatus}>
+                    {midi.transport === 'bluetooth' ? 'BT' : 'USB'} {midiOn ? '●' : '○'}
+                  </span>
+                  <span className={`pill lat ${latLevel}`} title={latTitle}>
+                    LAT {latency ? `${latency.total.toFixed(0)} ms` : '—'}
+                    {latency?.live && latency.input === null ? '+' : ''}
+                  </span>
+                  {bypass && <span className="pill bad">BYPASS</span>}
+                  {meter.limiting && <span className="pill warm" title="O limitador de saída está segurando o volume: baixe o LEVEL do amp ou do preset">LIMIT</span>}
+                  <DispMeters meter={meter} />
+                </div>
+
+                <ChainView
+                  slots={preset.slots}
+                  selected={slot}
+                  maxSlots={info?.slotCount ?? MAX_SLOTS}
+                  nameOf={nameOf}
+                  fsOf={fsOf}
+                  onSelect={setSlot}
+                  onToggle={toggleSlot}
+                  onAdd={() => setPicker({ mode: 'add', slot: preset.slots.length })}
+                />
+
+                <div className="lcd-place">
+                  <PlaceControl
+                    pos={curPos}
+                    bankCount={bankCount}
+                    nameAt={(pos) => {
+                      const li = pos < layout.length ? presetAt(pos) : -1;
+                      return li >= 0 ? presetList[li].name : null;
+                    }}
+                    presetName={preset.name}
+                    custom={savedLayout !== null}
+                    onPlace={placePreset}
+                    onReset={() => {
+                      if (window.confirm('Voltar à ordem padrão (fábrica, depois os seus, na ordem da lista)?')) updateLayout(null);
+                    }}
+                  />
+                </div>
+
+                <div className="disp-foot">
+                  <span>{info ? `núcleo v${info.version} · ${info.sampleRate / 1000} kHz · 64 amostras` : 'núcleo não carregado'}</span>
+                  {latency && (
+                    <span className={`lat-foot ${latLevel}`} title={latTitle}>
+                      latência {latency.total.toFixed(1)} ms
+                      {latLevel === 'bad' ? ' — ALTA' : latLevel === 'warm' ? ' — no limite' : ''}
+                      {latency.live && latency.input === null ? ' (+ entrada, não informada)' : ''}
+                    </span>
+                  )}
+                  {meter.faults > 0 && <span className="bad">{meter.faults} falha(s)</span>}
+                  <span className="disp-midi">{midiStatus}</span>
+                </div>
               </div>
-              <div className="disp-name">
-                <span>{preset.name}</span>
-                {dirty && <em>editado</em>}
-              </div>
-              <PlaceControl
-                pos={curPos}
-                bankCount={bankCount}
-                nameAt={(pos) => {
-                  const li = pos < layout.length ? presetAt(pos) : -1;
-                  return li >= 0 ? presetList[li].name : null;
-                }}
-                presetName={preset.name}
-                custom={savedLayout !== null}
-                onPlace={placePreset}
-                onReset={() => {
-                  if (window.confirm('Voltar à ordem padrão (fábrica, depois os seus, na ordem da lista)?')) updateLayout(null);
-                }}
-              />
-              <div className="disp-status">
-                <span className={`pill${fsMode === 'stomp' ? ' warm' : ''}`}>{fsMode === 'preset' ? 'PRESET' : 'STOMP'}</span>
-                <span className={`pill${midiOn ? ' ok' : ''}`} title={midiStatus}>
-                  {midi.transport === 'bluetooth' ? 'BT' : 'USB'} {midiOn ? '●' : '○'}
-                </span>
-                <span className={`pill lat ${latLevel}`} title={latTitle}>
-                  LAT {latency ? `${latency.total.toFixed(0)} ms` : '—'}
-                  {latency?.live && latency.input === null ? '+' : ''}
-                </span>
-                {bypass && <span className="pill bad">BYPASS</span>}
-                {meter.limiting && <span className="pill warm" title="O limitador de saída está segurando o volume: baixe o LEVEL do amp ou do preset">LIMIT</span>}
-                <DispMeters meter={meter} />
-              </div>
-            </div>
 
-            <ChainView
-              slots={preset.slots}
-              selected={slot}
-              maxSlots={info?.slotCount ?? MAX_SLOTS}
-              nameOf={nameOf}
-              fsOf={fsOf}
-              onSelect={setSlot}
-              onToggle={toggleSlot}
-              onAdd={() => setPicker({ mode: 'add', slot: preset.slots.length })}
-            />
-
-            <ParamPanel
-              slot={current}
-              similar={nameOf(slot)}
-              index={slot}
-              count={preset.slots.length}
-              activeParam={null}
-              fs={fsOf(slot)}
-              manualStomps={!!preset.manualStomps}
-              onFs={(f) => setStompFs(slot, f)}
-              onFsAuto={autoStomps}
-              irNames={irNames}
-              onKnob={(k, v) => setKnob(slot, k, v)}
-              onToggle={() => toggleSlot(slot)}
-              onMove={(d) => moveSlot(slot, d)}
-              onReplace={() => setPicker({ mode: 'replace', slot })}
-              onRemove={() => removeSlot(slot)}
-              onIr={setIr}
-              onIrFile={(f) => void addIrFile(f)}
-              onIrForget={(n) => void forgetIr(n)}
-            />
-
-            <div className="disp-foot">
-              <span>{info ? `núcleo v${info.version} · ${info.sampleRate / 1000} kHz · 64 amostras` : 'núcleo não carregado'}</span>
-              {latency && (
-                <span className={`lat-foot ${latLevel}`} title={latTitle}>
-                  latência {latency.total.toFixed(1)} ms
-                  {latLevel === 'bad' ? ' — ALTA' : latLevel === 'warm' ? ' — no limite' : ''}
-                  {latency.live && latency.input === null ? ' (+ entrada, não informada)' : ''}
-                </span>
-              )}
-              {meter.faults > 0 && <span className="bad">{meter.faults} falha(s)</span>}
-              <span className="disp-midi">{midiStatus}</span>
-            </div>
-          </div>
-
-          {/* ---------- controles físicos ---------- */}
-          <div className="hw">
-            <div className="hw-cluster" aria-label="Volume">
-              <Knob value={volume} min={0} max={100} label="VOL" display={`${volume}`} size={54} onChange={changeVolume} />
-            </div>
-
-            <div className="hw-bank">
-              <div className="bank-display">
-                <button onClick={() => changeBank(-1)} aria-label="Banco anterior">◀</button>
-                <div>
+              <div className="softkeys">
+                <button className="softkey" onClick={() => changeBank(-1)} aria-label="Banco anterior">
+                  BANK ◀
+                </button>
+                <div className="softkey-bank">
                   <small>BANCO</small>
                   <strong>{bank + 1}</strong>
                 </div>
-                <button onClick={() => changeBank(1)} aria-label="Próximo banco">▶</button>
-              </div>
-              <div className="seg" role="radiogroup" aria-label="Modo dos footswitches">
-                <button role="radio" aria-checked={fsMode === 'preset'} className={fsMode === 'preset' ? 'on' : ''} onClick={() => setFsMode('preset')}>
-                  PRESET
+                <button className="softkey" onClick={() => changeBank(1)} aria-label="Próximo banco">
+                  BANK ▶
                 </button>
-                <button role="radio" aria-checked={fsMode === 'stomp'} className={fsMode === 'stomp' ? 'on' : ''} onClick={() => setFsMode('stomp')}>
-                  STOMP
+                <button
+                  className={`softkey${fsMode === 'stomp' ? ' on' : ''}`}
+                  onClick={() => setFsMode((m) => (m === 'preset' ? 'stomp' : 'preset'))}
+                  title="Modo dos footswitches (tecla M)"
+                >
+                  {fsMode === 'preset' ? 'PRESET' : 'STOMP'}
                 </button>
+                <button className={`softkey bypass${bypass ? ' on' : ''}`} onClick={toggleBypass} aria-pressed={bypass}>
+                  BYPASS
+                </button>
+                <div className="softkey-knob">
+                  <Knob value={volume} min={0} max={100} label="VOL" display={`${volume}`} size={50} onChange={changeVolume} />
+                </div>
               </div>
-              <button className={`bypass-button${bypass ? ' on' : ''}`} onClick={toggleBypass} aria-pressed={bypass}>
-                BYPASS
-              </button>
+            </div>
+
+            {/* ---------- painel do bloco: knobs e botões de módulo ---------- */}
+            <div className="console-right">
+              <ParamPanel
+                slot={current}
+                similar={nameOf(slot)}
+                index={slot}
+                count={preset.slots.length}
+                activeParam={null}
+                fs={fsOf(slot)}
+                manualStomps={!!preset.manualStomps}
+                onFs={(f) => setStompFs(slot, f)}
+                onFsAuto={autoStomps}
+                irNames={irNames}
+                onKnob={(k, v) => setKnob(slot, k, v)}
+                onToggle={() => toggleSlot(slot)}
+                onMove={(d) => moveSlot(slot, d)}
+                onReplace={() => setPicker({ mode: 'replace', slot })}
+                onRemove={() => removeSlot(slot)}
+                onIr={setIr}
+                onIrFile={(f) => void addIrFile(f)}
+                onIrForget={(n) => void forgetIr(n)}
+              />
+
+              <div className="module-row" role="group" aria-label="Botões de módulo">
+                {Array.from({ length: info?.slotCount ?? MAX_SLOTS }, (_, i) => {
+                  const s = preset.slots[i];
+                  const fx = s ? effectOf(s.type) : undefined;
+                  return (
+                    <button
+                      key={i}
+                      className={`module-btn${s?.on ? ' on' : ''}${i === slot && s ? ' selected' : ''}`}
+                      style={{ '--c': s ? colorOf(s.type) : 'transparent' } as React.CSSProperties}
+                      disabled={!s}
+                      onClick={() => {
+                        setSlot(i);
+                        toggleSlot(i);
+                      }}
+                      title={fx ? `${nameOf(i) ?? fx.short}: liga/desliga` : 'vazio'}
+                    >
+                      <i aria-hidden />
+                      <span>{fx ? (nameOf(i) ?? fx.short) : '—'}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 

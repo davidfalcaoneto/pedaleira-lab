@@ -55,7 +55,8 @@ cd app && npm run dev             # abre em http://localhost:5173
    B bypass geral.
 5. **No editor**: clique num bloco da cadeia para editar, duplo clique liga e desliga, ◀ ▶ movem, **Edit** troca o
    efeito (o seletor abre na categoria do efeito atual, já marcado), **Clear** tira o bloco, **+** inclui. Efeitos
-   que estourariam a memória do pedal aparecem desabilitados no seletor.
+   que estourariam a memória do pedal aparecem desabilitados no seletor. Os **botões de módulo** abaixo dos knobs
+   (um por bloco, com LED na cor do bloco) ligam e desligam cada bloco.
 6. **Racks no topo**:
    - **Afinador**: lê a entrada antes dos efeitos (use a *Entrada ao vivo*). Mostra nota, Hz e cents; verde quando
      está a ±3 cents. Referência do Lá de 430 a 450 Hz. **MUTE** silencia a saída enquanto o afinador está ligado.
