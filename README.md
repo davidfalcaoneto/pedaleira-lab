@@ -96,7 +96,9 @@ Footswitches na tela:
   apagar presets não move os outros: importados entram depois da última posição ocupada e o lugar do apagado fica
   vazio. ↺ volta à ordem padrão. O mapa fica salvo no navegador.
 - **Salvar como…** abre uma janela com nome, banco e A–D, mostrando o que ocupa cada posição. Posição com preset seu:
-  ele é substituído. Com preset de fábrica: o de fábrica vai para o fim da lista. **Salvar** grava no mesmo lugar.
+  ele é substituído. Com preset de fábrica: o de fábrica vai para o fim da lista. **Salvar** grava sempre no mesmo
+  lugar, inclusive num preset de fábrica (ex.: o Crunch continua em 1A, com a sua versão; **Restaurar fábrica**
+  volta ao original).
 - **STOMP**: por padrão, os 4 primeiros blocos que não são amp nem gabinete. Para escolher, selecione o bloco e use
   **STOMP — A B C D** na página dele. Vários blocos podem dividir um footswitch (liga/desliga juntos). A escolha fica
   no preset (salve); **Auto** volta à escolha automática. A letra aparece no canto do bloco.

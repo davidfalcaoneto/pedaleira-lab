@@ -84,6 +84,18 @@ function stompMap(p: Preset): number[][] {
   return out;
 }
 
+const FACTORY_IDS = new Set(factoryPresets.map((f) => f.id));
+const isFactoryId = (id: string | undefined) => !!id && FACTORY_IDS.has(id);
+
+/**
+ * Lista completa: os de fábrica (no lugar deles, já com a sua versão quando você salvou por cima) e depois os seus.
+ * A versão editada de um preset de fábrica fica guardada com o mesmo ID dele, por isso não muda de posição.
+ */
+function buildPresetList(users: Preset[]): Preset[] {
+  const edited = new Map(users.filter((u) => isFactoryId(u.id)).map((u) => [u.id, u]));
+  return [...factoryPresets.map((f) => edited.get(f.id) ?? f), ...users.filter((u) => !isFactoryId(u.id))];
+}
+
 export default function App() {
   const engine = useRef<AudioEngine>(null as unknown as AudioEngine);
   if (!engine.current) engine.current = new AudioEngine();
@@ -99,7 +111,7 @@ export default function App() {
 
   // ---------- presets e bancos ----------
   const [userPresets, setUserPresets] = useState<Preset[]>(loadUserPresets);
-  const presetList = useMemo(() => [...factoryPresets, ...userPresets], [userPresets]);
+  const presetList = useMemo(() => buildPresetList(userPresets), [userPresets]);
   const [presetIndex, setPresetIndex] = useState(0);
   const [preset, setPreset] = useState<Preset>(() => clone(factoryPresets[0] ?? { name: 'Vazio', slots: [] }));
   const [dirty, setDirty] = useState(false);
@@ -182,6 +194,8 @@ export default function App() {
   }, []);
 
   const isUser = presetIndex >= factoryPresets.length;
+  /** o preset atual é de fábrica e tem uma versão sua salva por cima */
+  const factoryEdited = !isUser && userPresets.some((u) => u.id === preset.id);
   /** Grava os presets do usuário e avisa se o navegador recusar (cheio ou bloqueado). */
   const persistUsers = (list: Preset[]) => {
     if (!saveUserPresets(list))
@@ -330,16 +344,27 @@ export default function App() {
   };
 
   // ---------- presets: salvar, importar, exportar ----------
+  /** Grava o preset atual no mesmo lugar. Preset de fábrica: fica guardada a sua versão, no lugar dele. */
   const savePreset = () => {
-    if (isUser) {
-      const list = [...userPresets];
-      list[presetIndex - factoryPresets.length] = clone(preset);
-      setUserPresets(list);
-      persistUsers(list);
-      setDirty(false);
-      return;
-    }
-    saveAs();
+    const c = clone(preset);
+    const i = userPresets.findIndex((u) => u.id === c.id);
+    const list = i >= 0 ? userPresets.map((u, k) => (k === i ? c : u)) : [...userPresets, c];
+    setUserPresets(list);
+    persistUsers(list);
+    setDirty(false);
+  };
+  /** Volta o preset de fábrica atual ao original (apaga a versão editada). */
+  const restoreFactory = () => {
+    const orig = factoryPresets.find((f) => f.id === preset.id);
+    if (!orig || !window.confirm(`Voltar "${orig.name}" ao original de fábrica? Suas alterações nele serão perdidas.`)) return;
+    const list = userPresets.filter((u) => u.id !== orig.id);
+    setUserPresets(list);
+    persistUsers(list);
+    const c = clone(orig);
+    setPreset(c);
+    setDirty(false);
+    setSlot(0);
+    void engine.current.sendPreset(c);
   };
   const saveAs = () => setShowSave(true);
   const occupantAt = (pos: number): Occupant | null => {
@@ -362,14 +387,14 @@ export default function App() {
     updateLayout(l);
     setUserPresets(list);
     persistUsers(list);
-    setPresetIndex(factoryPresets.length + list.length - 1);
+    setPresetIndex(buildPresetList(list).findIndex((x) => x.id === p.id));
     setPreset(p);
     setDirty(false);
     setShowSave(false);
   };
   const deletePreset = () => {
     if (!isUser || !window.confirm(`Apagar o preset "${preset.name}"?`)) return;
-    const list = userPresets.filter((_, i) => i !== presetIndex - factoryPresets.length);
+    const list = userPresets.filter((u) => u.id !== preset.id);
     // a posição fica vazia: os outros presets não andam
     updateLayout(layout.map((x) => (x === preset.id ? null : x)));
     setUserPresets(list);
@@ -412,11 +437,12 @@ export default function App() {
     if (!added.length) return;
     const list = [...userPresets, ...added];
     // fixa o mapa: os importados entram depois da última posição ocupada e ninguém muda de lugar
-    updateLayout(resolveLayout(layout, [...factoryPresets, ...list]));
+    const all = buildPresetList(list);
+    updateLayout(resolveLayout(layout, all));
     setUserPresets(list);
     persistUsers(list);
     const first = clone(added[0]);
-    setPresetIndex(factoryPresets.length + userPresets.length);
+    setPresetIndex(all.findIndex((x) => x.id === first.id));
     setPreset(first);
     setDirty(false);
     setSlot(0);
@@ -817,16 +843,27 @@ export default function App() {
               return (
                 <option key={pos} value={li}>
                   {pad2(pos + 1)} · {posLabel(pos)} · {presetList[li].name}
-                  {li >= factoryPresets.length ? '' : ' (fábrica)'}
+                  {li >= factoryPresets.length
+                    ? ''
+                    : userPresets.some((u) => u.id === presetList[li].id)
+                      ? ' (fábrica, editado)'
+                      : ' (fábrica)'}
                 </option>
               );
             })}
           </select>
-          <button onClick={savePreset} disabled={!dirty && isUser}>Salvar{dirty ? '*' : ''}</button>
+          <button onClick={savePreset} disabled={!dirty} title="Grava no mesmo lugar (banco e footswitch)">
+            Salvar{dirty ? '*' : ''}
+          </button>
           <button onClick={saveAs}>Salvar como…</button>
           <button onClick={() => downloadPreset(preset)}>Exportar</button>
           <button onClick={() => setShowImport(true)}>Importar .prst…</button>
           {isUser && <button onClick={deletePreset}>Apagar</button>}
+          {factoryEdited && (
+            <button onClick={restoreFactory} title="Descarta a sua versão e volta ao preset de fábrica original">
+              Restaurar fábrica
+            </button>
+          )}
           <button className={`midi-button${midiOn ? ' on' : ''}`} onClick={() => setShowMidi(true)}>
             <span className="dot" aria-hidden /> MIDI {midi.transport === 'bluetooth' ? 'BT' : 'USB'}
           </button>
