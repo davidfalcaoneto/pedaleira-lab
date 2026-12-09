@@ -24,7 +24,7 @@ export function EffectPicker({ title, problemFor, onPick, onClose, current }: Pr
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+      <div className="modal picker" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <h2>{title}</h2>
           <button onClick={onClose} aria-label="Fechar">✕</button>
