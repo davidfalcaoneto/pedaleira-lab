@@ -81,8 +81,8 @@ export function ParamPanel(props: Props) {
         <div className="page-tools">
           <button onClick={() => onMove(-1)} disabled={index === 0} aria-label="Mover para a esquerda">◀</button>
           <button onClick={() => onMove(1)} disabled={index === count - 1} aria-label="Mover para a direita">▶</button>
-          <button onClick={onReplace}>Trocar</button>
-          <button onClick={onRemove} aria-label="Remover bloco">Remover</button>
+          <button onClick={onReplace} title="Trocar o efeito deste bloco">Edit</button>
+          <button onClick={onRemove} title="Tirar este bloco da cadeia">Clear</button>
         </div>
       </div>
 

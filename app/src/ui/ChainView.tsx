@@ -46,7 +46,7 @@ export function ChainView({ slots, selected, maxSlots, nameOf, fsOf, onSelect, o
             <BlockIcon type={s.type} />
             <span className={`block-name${similar ? ' similar' : ''}`}>{similar ?? fx?.short ?? '—'}</span>
             {similar && fx && <span className="block-approx">≈ {fx.short}</span>}
- {fs >= 0 && (
+            {fs >= 0 && (
               <span className="block-fs" title={`Footswitch ${'ABCD'[fs]} no modo STOMP`}>
                 {'ABCD'[fs]}
               </span>

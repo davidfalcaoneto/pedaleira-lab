@@ -18,10 +18,27 @@ export interface Meter {
 
 type Listener<T> = (v: T) => void;
 
+/** Latência estimada, em ms, por etapa. `input` é null quando a entrada não é ao vivo ou o navegador não informa. */
+export interface Latency {
+  input: number | null;
+  /** processamento do navegador até o sistema de áudio (inclui o bloco do worklet) */
+  base: number;
+  output: number;
+  total: number;
+  live: boolean;
+}
+
+/** Limites para tocar guitarra: até 10 ms não se percebe; até 20 ms dá para tocar; acima disso atrapalha. */
+export const LATENCY_OK_MS = 10;
+export const LATENCY_MAX_MS = 20;
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
   private master: GainNode | null = null;
+  private muteGain: GainNode | null = null;
+  /** Lê a entrada antes dos efeitos (afinador). */
+  analyser: AnalyserNode | null = null;
   private source: AudioNode | null = null;
   private stream: MediaStream | null = null;
   private irCache = new Map<string, Float32Array>();
@@ -45,11 +62,28 @@ export class AudioEngine {
     return this.ctx?.state === 'running';
   }
 
-  /** Latência estimada de ida e volta em ms (entrada + processamento + saída), quando o navegador informa. */
-  get latencyMs(): number | null {
-    if (!this.ctx) return null;
-    const out = (this.ctx.baseLatency ?? 0) + ((this.ctx as AudioContext & { outputLatency?: number }).outputLatency ?? 0);
-    return out > 0 ? out * 1000 : null;
+  /** O contexto de áudio (null antes de ligar o áudio). */
+  get context(): AudioContext | null {
+    return this.ctx;
+  }
+
+  /** Latência de ida e volta (entrada + processamento + saída), com o que o navegador informa. */
+  latency(): Latency | null {
+    const ctx = this.ctx;
+    if (!ctx) return null;
+    const base = (ctx.baseLatency ?? 128 / SAMPLE_RATE) * 1000;
+    const output = ((ctx as AudioContext & { outputLatency?: number }).outputLatency ?? 0) * 1000;
+    const live = !!this.stream;
+    let input: number | null = null;
+    const track = this.stream?.getAudioTracks()[0];
+    const set = track?.getSettings() as (MediaTrackSettings & { latency?: number }) | undefined;
+    if (typeof set?.latency === 'number') input = set.latency * 1000;
+    return { input, base, output, total: (input ?? 0) + base + output, live };
+  }
+
+  /** Silencia a saída dos efeitos (afinador com mute); o metrônomo continua tocando. */
+  setMute(on: boolean): void {
+    if (this.muteGain && this.ctx) this.muteGain.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, 0.01);
   }
 
   /** Cria o contexto e o worklet. Precisa ser chamado a partir de um clique (regra de autoplay do navegador). */
@@ -87,11 +121,16 @@ export class AudioEngine {
     };
     const master = ctx.createGain();
     master.gain.value = 0.8;
-    node.connect(master).connect(ctx.destination);
+    const muteGain = ctx.createGain();
+    node.connect(master).connect(muteGain).connect(ctx.destination);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 4096;
 
     this.ctx = ctx;
     this.node = node;
     this.master = master;
+    this.muteGain = muteGain;
+    this.analyser = analyser;
     await ctx.resume();
     if (this.lastPreset) await this.sendPreset(this.lastPreset);
   }
@@ -131,6 +170,7 @@ export class AudioEngine {
       this.source = player;
     }
     this.source.connect(this.node);
+    if (this.analyser) this.source.connect(this.analyser);
   }
 
   private disconnectSource(): void {

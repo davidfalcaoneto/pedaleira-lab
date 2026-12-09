@@ -53,12 +53,22 @@ cd app && npm run dev             # abre em http://localhost:5173
 3. **Footswitches A–D**: em PRESET carregam os 4 presets do banco; em STOMP ligam e desligam os blocos.
 4. **Teclado**: 1–4 footswitches, PgUp/PgDn banco, M modo, ← → seleciona o bloco, Espaço liga/desliga o bloco,
    B bypass geral.
-5. **No editor**: clique num bloco da cadeia para editar, duplo clique liga e desliga, ◀ ▶ movem, ⇄ troca, ✕ remove,
-   **+** inclui. Efeitos que estourariam a memória do pedal aparecem desabilitados no seletor.
+5. **No editor**: clique num bloco da cadeia para editar, duplo clique liga e desliga, ◀ ▶ movem, **Edit** troca o
+   efeito (o seletor abre na categoria do efeito atual, já marcado), **Clear** tira o bloco, **+** inclui. Efeitos
+   que estourariam a memória do pedal aparecem desabilitados no seletor.
+6. **Racks no topo**:
+   - **Afinador**: lê a entrada antes dos efeitos (use a *Entrada ao vivo*). Mostra nota, Hz e cents; verde quando
+     está a ±3 cents. Referência do Lá de 430 a 450 Hz. **MUTE** silencia a saída enquanto o afinador está ligado.
+   - **Metrônomo**: 30–260 BPM, TAP, compasso de 1/4 a 7/4 (primeira batida acentuada) e volume próprio. Toca
+     direto na saída, sem passar pelos efeitos nem pelo mute do afinador.
+7. **Latência**: o selo **LAT** na tela mostra a estimativa de ida e volta (entrada + processamento + saída) e atualiza
+   a cada segundo. Verde até 10 ms, amarelo até 20 ms, vermelho piscando acima disso. Passe o mouse para ver cada
+   etapa. Com `+`, o navegador não informou a latência da entrada e o valor real é maior.
 
 ## O que fica guardado no navegador
 
-Presets do usuário, lugar de cada preset nos bancos, MIDI, nomes similares e tema ficam no `localStorage`. Os IRs
+Presets do usuário, lugar de cada preset nos bancos, MIDI, nomes similares, tema, afinador e metrônomo ficam no
+`localStorage`. Os IRs
 carregados (WAV) ficam no IndexedDB, já convertidos para mono a 44,1 kHz. Tudo vale só para este navegador e este
 endereço: o site publicado e o `localhost` têm dados separados, e limpar os dados de navegação apaga tudo. Para levar
 um preset a outro lugar, use **Exportar**.
@@ -81,8 +91,10 @@ Precisa de Chrome ou Edge. O USB (Web MIDI) continua disponível como alternativ
 Footswitches na tela:
 
 - **PRESET**: os 4 presets do banco. Por padrão a ordem é a da lista (fábrica, depois os seus). Para mudar, carregue
-  o preset e use **BANK** no topo da tela: escolha o banco e a letra A–D. Se a posição estiver ocupada, os dois
-  presets trocam de lugar; posições vazias ficam vazias. ↺ volta à ordem padrão. O mapa fica salvo no navegador.
+  o preset e use **BANK** no topo da tela: escolher o banco só mostra aquele banco; o preset muda de lugar ao clicar
+  na letra A–D. Se a posição estiver ocupada, o app pergunta antes, e os dois presets trocam de lugar. Importar ou
+  apagar presets não move os outros: importados entram depois da última posição ocupada e o lugar do apagado fica
+  vazio. ↺ volta à ordem padrão. O mapa fica salvo no navegador.
 - **Salvar como…** abre uma janela com nome, banco e A–D, mostrando o que ocupa cada posição. Posição com preset seu:
   ele é substituído. Com preset de fábrica: o de fábrica vai para o fim da lista. **Salvar** grava no mesmo lugar.
 - **STOMP**: por padrão, os 4 primeiros blocos que não são amp nem gabinete. Para escolher, selecione o bloco e use
@@ -93,7 +105,8 @@ Program Change endereça a posição: PC 0 = 1A, PC 1 = 1B, PC 4 = 2A (mais o de
 
 Teclado: 1–4 footswitches, PgUp/PgDn banco, M modo.
 
-Latência: o navegador soma a do sistema. No Windows, prefira o Chrome ou o Edge e uma interface com driver próprio.
+Latência: o navegador soma a do sistema (veja o selo **LAT**). No Windows, prefira o Chrome ou o Edge, uma interface
+com driver próprio e fone com fio.
 Se incomodar, o plano B é portar a interface para JUCE com ASIO e manter o mesmo `core/`.
 
 ## Importar presets .prst da GP-5 e da GP-50

@@ -1,7 +1,7 @@
 // Pedaleira Lab — painel de pedaleira de chão: tela grande (cadeia + página do bloco), VOL,
 // banco/modo/bypass e 4 footswitches A–D com bancos de 4 presets, controláveis por MIDI Bluetooth (Chocolate Plus).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AudioEngine, type Meter } from './audio/engine';
+import { AudioEngine, LATENCY_MAX_MS, LATENCY_OK_MS, type Latency, type Meter } from './audio/engine';
 import { EMPTY, chainProblem, clampKnob, colorOf, effectOf, type CoreInfo } from './catalog/catalog';
 import {
   ACTIONS,
@@ -37,6 +37,7 @@ import { ImportPanel, type ImportReportItem } from './ui/ImportPanel';
 import { Knob } from './ui/Knob';
 import { MidiPanel } from './ui/MidiPanel';
 import { ParamPanel } from './ui/ParamPanel';
+import { Racks } from './ui/Racks';
 import { SaveDialog, type Occupant } from './ui/SaveDialog';
 
 const MAX_SLOTS = 9;
@@ -129,7 +130,16 @@ export default function App() {
     void engine.current.irsLoaded.then(() => setIrNames(engine.current.irNames()));
   }, []);
 
-  // ---------- MIDI ----------
+  // Latência: o navegador pode mudar a saída (fone Bluetooth, outra placa); atualiza a cada segundo
+  const [latency, setLatency] = useState<Latency | null>(null);
+  useEffect(() => {
+    if (!started) return;
+    const read = () => setLatency(engine.current.latency());
+    read();
+    const id = window.setInterval(read, 1000);
+    return () => window.clearInterval(id);
+  }, [started, sourceKind, inputId]);
+
   // ---------- importação e nomes similares ----------
   const [showImport, setShowImport] = useState(false);
   const [showSave, setShowSave] = useState(false);
@@ -282,6 +292,13 @@ export default function App() {
       n.slots.push(s);
       setSlot(n.slots.length - 1);
     } else {
+      const old = n.slots[picker.slot];
+      // escolher o mesmo efeito não perde os ajustes
+      if (old?.type === type) {
+        setPicker(null);
+        return;
+      }
+      if (old && typeof old.fs === 'number') s.fs = old.fs;
       n.slots[picker.slot] = s;
     }
     setPicker(null);
@@ -353,6 +370,8 @@ export default function App() {
   const deletePreset = () => {
     if (!isUser || !window.confirm(`Apagar o preset "${preset.name}"?`)) return;
     const list = userPresets.filter((_, i) => i !== presetIndex - factoryPresets.length);
+    // a posição fica vazia: os outros presets não andam
+    updateLayout(layout.map((x) => (x === preset.id ? null : x)));
     setUserPresets(list);
     persistUsers(list);
     const first = clone(factoryPresets[0]);
@@ -392,6 +411,8 @@ export default function App() {
     setImportBusy(false);
     if (!added.length) return;
     const list = [...userPresets, ...added];
+    // fixa o mapa: os importados entram depois da última posição ocupada e ninguém muda de lugar
+    updateLayout(resolveLayout(layout, [...factoryPresets, ...list]));
     setUserPresets(list);
     persistUsers(list);
     const first = clone(added[0]);
@@ -726,7 +747,19 @@ export default function App() {
   };
 
   const current = preset.slots[slot];
-  const latency = engine.current.latencyMs;
+  const latLevel = !latency ? '' : latency.total > LATENCY_MAX_MS ? 'bad' : latency.total > LATENCY_OK_MS ? 'warm' : 'ok';
+  const latTitle = latency
+    ? [
+        `Latência estimada (ida e volta): ${latency.total.toFixed(1)} ms`,
+        `· entrada: ${latency.input !== null ? `${latency.input.toFixed(1)} ms` : latency.live ? 'o navegador não informa' : 'sem entrada ao vivo'}`,
+        `· processamento: ${latency.base.toFixed(1)} ms`,
+        `· saída: ${latency.output.toFixed(1)} ms`,
+        `Bom: até ${LATENCY_OK_MS} ms · aceitável: até ${LATENCY_MAX_MS} ms · acima disso atrapalha tocar.`,
+        ...(latLevel === 'bad'
+          ? ['Para baixar: placa de áudio com driver próprio, fone com fio (Bluetooth soma 100 ms ou mais) e feche outros apps de áudio.']
+          : []),
+      ].join('\n')
+    : 'Ligue o áudio para medir a latência';
   const midiOn = midi.transport === 'bluetooth' ? bleConnected : usbInputs.length > 0;
 
   return (
@@ -815,6 +848,8 @@ export default function App() {
       )}
 
       <main className="stage">
+        <Racks engine={engine.current} started={started} onStart={startAudio} live={sourceKind === 'live'} />
+
         <div className="device" aria-label="Pedaleira">
           <div className="device-screws" aria-hidden>
             <i /><i /><i /><i />
@@ -838,6 +873,7 @@ export default function App() {
                   const li = pos < layout.length ? presetAt(pos) : -1;
                   return li >= 0 ? presetList[li].name : null;
                 }}
+                presetName={preset.name}
                 custom={savedLayout !== null}
                 onPlace={placePreset}
                 onReset={() => {
@@ -848,6 +884,10 @@ export default function App() {
                 <span className={`pill${fsMode === 'stomp' ? ' warm' : ''}`}>{fsMode === 'preset' ? 'PRESET' : 'STOMP'}</span>
                 <span className={`pill${midiOn ? ' ok' : ''}`} title={midiStatus}>
                   {midi.transport === 'bluetooth' ? 'BT' : 'USB'} {midiOn ? '●' : '○'}
+                </span>
+                <span className={`pill lat ${latLevel}`} title={latTitle}>
+                  LAT {latency ? `${latency.total.toFixed(0)} ms` : '—'}
+                  {latency?.live && latency.input === null ? '+' : ''}
                 </span>
                 {bypass && <span className="pill bad">BYPASS</span>}
                 {meter.limiting && <span className="pill warm" title="O limitador de saída está segurando o volume: baixe o LEVEL do amp ou do preset">LIMIT</span>}
@@ -889,7 +929,13 @@ export default function App() {
 
             <div className="disp-foot">
               <span>{info ? `núcleo v${info.version} · ${info.sampleRate / 1000} kHz · 64 amostras` : 'núcleo não carregado'}</span>
-              {latency !== null && <span>saída ~{latency.toFixed(0)} ms</span>}
+              {latency && (
+                <span className={`lat-foot ${latLevel}`} title={latTitle}>
+                  latência {latency.total.toFixed(1)} ms
+                  {latLevel === 'bad' ? ' — ALTA' : latLevel === 'warm' ? ' — no limite' : ''}
+                  {latency.live && latency.input === null ? ' (+ entrada, não informada)' : ''}
+                </span>
+              )}
               {meter.faults > 0 && <span className="bad">{meter.faults} falha(s)</span>}
               <span className="disp-midi">{midiStatus}</span>
             </div>
@@ -957,7 +1003,8 @@ export default function App() {
 
       {picker && (
         <EffectPicker
-          title={picker.mode === 'add' ? 'Incluir bloco' : 'Trocar bloco'}
+          title={picker.mode === 'add' ? 'Incluir bloco' : `Editar bloco ${picker.slot + 1}`}
+          current={picker.mode === 'replace' ? preset.slots[picker.slot]?.type : undefined}
           problemFor={(t) => problemFor(t, picker.mode === 'replace' ? picker.slot : null)}
           onPick={pickEffect}
           onClose={() => setPicker(null)}
@@ -1051,30 +1098,40 @@ function DispMeters({ meter }: { meter: Meter }) {
 
 const FS_LETTERS = ['A', 'B', 'C', 'D'];
 
-/** Escolhe o banco e o footswitch do preset atual. Ocupar uma posição troca de lugar com o preset que estava nela. */
+/**
+ * Mostra e muda a posição (banco + footswitch) do preset atual. Escolher o BANK só mostra aquele banco; o preset
+ * muda de lugar apenas ao clicar numa letra A–D. Se a posição estiver ocupada, pede confirmação antes de trocar.
+ */
 function PlaceControl(props: {
   pos: number;
   bankCount: number;
   nameAt: (pos: number) => string | null;
+  presetName: string;
   custom: boolean;
   onPlace: (pos: number) => void;
   onReset: () => void;
 }) {
-  const { pos, bankCount, nameAt, custom, onPlace, onReset } = props;
+  const { pos, bankCount, nameAt, presetName, custom, onPlace, onReset } = props;
   const curBank = pos >= 0 ? Math.floor(pos / BANK_SIZE) : 0;
-  const curFoot = pos >= 0 ? pos % BANK_SIZE : 0;
-  const describe = (p: number) => {
-    const n = nameAt(p);
-    return n ? `troca com "${n}"` : 'posição vazia';
+  const [viewBank, setViewBank] = useState(curBank);
+  // volta a mostrar o banco do preset quando o preset (ou o lugar dele) muda
+  useEffect(() => setViewBank(curBank), [curBank, pos]);
+  const move = (p: number) => {
+    const other = nameAt(p);
+    if (other) {
+      const back = pos >= 0 ? posLabel(pos) : 'o fim da lista';
+      if (!window.confirm(`Mover "${presetName}" para ${posLabel(p)}?\n"${other}" vai para ${back}.`)) return;
+    }
+    onPlace(p);
   };
   return (
-    <div className="disp-place" aria-label="Bank do preset">
+    <div className="disp-place" aria-label="Posição do preset">
       <small>BANK</small>
       <select
-        value={curBank}
-        onChange={(e) => onPlace(Number(e.target.value) * BANK_SIZE + curFoot)}
-        aria-label="Banco do preset"
-        title="Banco deste preset"
+        value={viewBank}
+        onChange={(e) => setViewBank(Number(e.target.value))}
+        aria-label="Banco"
+        title="Escolha o banco e clique numa letra para mover o preset para lá"
       >
         {Array.from({ length: bankCount + 1 }, (_, b) => (
           <option key={b} value={b}>
@@ -1084,16 +1141,17 @@ function PlaceControl(props: {
       </select>
       <div className="seg mini" role="radiogroup" aria-label="Footswitch do preset">
         {FS_LETTERS.map((l, k) => {
-          const p = curBank * BANK_SIZE + k;
+          const p = viewBank * BANK_SIZE + k;
           const here = p === pos;
+          const other = nameAt(p);
           return (
             <button
               key={l}
               role="radio"
               aria-checked={here}
-              className={here ? 'on' : ''}
-              onClick={() => !here && onPlace(p)}
-              title={here ? 'Posição atual' : `Mover para ${curBank + 1}${l} (${describe(p)})`}
+              className={here ? 'on' : other ? 'taken' : ''}
+              onClick={() => !here && move(p)}
+              title={here ? 'Posição atual' : `Mover para ${viewBank + 1}${l}${other ? ` (ocupada por "${other}": troca de lugar)` : ' (vazia)'}`}
             >
               {l}
             </button>

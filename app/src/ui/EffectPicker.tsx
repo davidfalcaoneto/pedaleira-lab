@@ -1,5 +1,5 @@
 // Seletor de efeito por categoria. Tipos que estourariam os limites de memória do pedal aparecem desabilitados.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EMPTY, categories, categoryColors, effectOf, picker } from '../catalog/catalog';
 
 interface Props {
@@ -8,11 +8,19 @@ interface Props {
   problemFor: (type: number) => string | null;
   onPick: (type: number) => void;
   onClose: () => void;
+  /** efeito atual do bloco: abre na categoria dele, marcado e visível */
+  current?: number;
 }
 
-export function EffectPicker({ title, problemFor, onPick, onClose }: Props) {
-  const [cat, setCat] = useState(0);
+export function EffectPicker({ title, problemFor, onPick, onClose, current }: Props) {
+  const curFx = current !== undefined ? effectOf(current) : undefined;
+  const [cat, setCat] = useState(curFx?.category ?? 0);
   const types = picker[cat].filter((t) => t !== EMPTY);
+  const currentRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    currentRef.current?.scrollIntoView({ block: 'center' });
+    currentRef.current?.focus();
+  }, [cat]);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -36,17 +44,23 @@ export function EffectPicker({ title, problemFor, onPick, onClose }: Props) {
         <div className="picker-list">
           {types.map((t) => {
             const fx = effectOf(t)!;
-            const problem = problemFor(t);
+            const isCurrent = t === current;
+            const problem = isCurrent ? null : problemFor(t);
             return (
               <button
                 key={t}
-                className="picker-item"
+                ref={isCurrent ? currentRef : undefined}
+                className={`picker-item${isCurrent ? ' current' : ''}`}
+                aria-current={isCurrent || undefined}
                 disabled={!!problem}
                 title={problem ?? fx.name}
                 style={{ '--cat-color': categoryColors[fx.category] } as React.CSSProperties}
                 onClick={() => onPick(t)}
               >
-                <span className="picker-short">{fx.short}</span>
+                <span className="picker-short">
+                  {fx.short}
+                  {isCurrent && <em className="picker-now">atual</em>}
+                </span>
                 <span className="picker-name">{fx.name}</span>
                 {problem && <span className="picker-problem">{problem}</span>}
               </button>
