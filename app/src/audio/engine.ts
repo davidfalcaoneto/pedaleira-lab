@@ -26,7 +26,13 @@ export interface Latency {
   output: number;
   total: number;
   live: boolean;
+  /** taxa em que a placa trabalha (saída), quando dá para saber; diferente de 44,1 kHz = o navegador reamostra */
+  deviceRate: number | null;
+  /** taxa da entrada ao vivo, quando o navegador informa */
+  inputRate: number | null;
 }
+
+const LOW_LATENCY_KEY = 'pedaleira-lab.latencia-minima';
 
 /** Limites para tocar guitarra: até 10 ms não se percebe; até 20 ms dá para tocar; acima disso atrapalha. */
 export const LATENCY_OK_MS = 10;
@@ -51,6 +57,16 @@ export class AudioEngine {
     }),
   );
   private lastPreset: Preset | null = null;
+  /** taxa da saída da placa, medida ao ligar o áudio */
+  private deviceRate: number | null = null;
+  /** pede ao navegador o menor buffer possível (latencyHint 0) em vez do padrão interativo */
+  lowLatency: boolean = (() => {
+    try {
+      return localStorage.getItem(LOW_LATENCY_KEY) === '1';
+    } catch {
+      return false;
+    }
+  })();
 
   info: CoreInfo | null = null;
   onReady: Listener<CoreInfo> = () => {};
@@ -78,7 +94,8 @@ export class AudioEngine {
     const track = this.stream?.getAudioTracks()[0];
     const set = track?.getSettings() as (MediaTrackSettings & { latency?: number }) | undefined;
     if (typeof set?.latency === 'number') input = set.latency * 1000;
-    return { input, base, output, total: (input ?? 0) + base + output, live };
+    const inputRate = typeof set?.sampleRate === 'number' ? set.sampleRate : null;
+    return { input, base, output, total: (input ?? 0) + base + output, live, deviceRate: this.deviceRate, inputRate };
   }
 
   /** Silencia a saída dos efeitos (afinador com mute); o metrônomo continua tocando. */
@@ -92,7 +109,8 @@ export class AudioEngine {
       await this.ctx.resume();
       return;
     }
-    const ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' });
+    this.deviceRate = detectDeviceRate();
+    const ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: this.lowLatency ? 0 : 'interactive' });
     const base = import.meta.env.BASE_URL;
     const [wasmBytes] = await Promise.all([
       fetch(`${base}pedal_core.wasm`).then((r) => {
@@ -133,6 +151,30 @@ export class AudioEngine {
     this.analyser = analyser;
     await ctx.resume();
     if (this.lastPreset) await this.sendPreset(this.lastPreset);
+  }
+
+  /**
+   * Liga/desliga a latência mínima. Com o áudio ligado, recria o contexto (o buffer só é escolhido na criação);
+   * depois disso é preciso escolher a fonte de novo.
+   */
+  async setLowLatency(on: boolean): Promise<void> {
+    this.lowLatency = on;
+    try {
+      if (on) localStorage.setItem(LOW_LATENCY_KEY, '1');
+      else localStorage.removeItem(LOW_LATENCY_KEY);
+    } catch {
+      /* sem armazenamento: vale só nesta sessão */
+    }
+    if (!this.ctx) return;
+    this.disconnectSource();
+    const old = this.ctx;
+    this.ctx = null;
+    this.node = null;
+    this.master = null;
+    this.muteGain = null;
+    this.analyser = null;
+    await old.close();
+    await this.start();
   }
 
   async stop(): Promise<void> {
@@ -266,6 +308,18 @@ export class AudioEngine {
       for (let i = 0; i < out.length; i++) out[i] += ch[i] / buf.numberOfChannels;
     }
     return out;
+  }
+}
+
+/** Taxa em que a placa de saída trabalha: um contexto sem taxa fixa abre na taxa do aparelho. */
+function detectDeviceRate(): number | null {
+  try {
+    const probe = new AudioContext();
+    const rate = probe.sampleRate;
+    void probe.close();
+    return rate;
+  } catch {
+    return null;
   }
 }
 

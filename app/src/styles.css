@@ -725,3 +725,6 @@ button.mini { padding: 4px 8px; font-size: 11px; }
   .lcd-pos { font-size: 24px; }
   .lcd-name { font-size: 20px; }
 }
+
+/* ---------- latência mínima ---------- */
+.lowlat-button.on { border-color: var(--ok); color: var(--ok); font-weight: 700; }

@@ -108,7 +108,9 @@ Program Change endereça a posição: PC 0 = 1A, PC 1 = 1B, PC 4 = 2A (mais o de
 
 Teclado: 1–4 footswitches, PgUp/PgDn banco, M modo.
 
-Latência: o navegador soma a do sistema (veja o selo **LAT**). No Windows, prefira o Chrome ou o Edge, uma interface
+Latência: o navegador soma a do sistema (veja o selo **LAT**). **⚡ Latência mínima** pede ao navegador o menor
+buffer possível (reinicia o áudio e diz se o navegador aceitou). Se a placa estiver em 48 kHz, aparece um selo
+amarelo: ajuste o formato para 44.100 Hz no Windows (Som → dispositivo → Formato), na entrada e na saída. No Windows, prefira o Chrome ou o Edge, uma interface
 com driver próprio e fone com fio.
 Se incomodar, o plano B é portar a interface para JUCE com ASIO e manter o mesmo `core/`.
 

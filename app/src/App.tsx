@@ -1,7 +1,7 @@
 // Pedaleira Lab — painel de pedaleira de chão: tela grande (cadeia + página do bloco), VOL,
 // banco/modo/bypass e 4 footswitches A–D com bancos de 4 presets, controláveis por MIDI Bluetooth (Chocolate Plus).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AudioEngine, LATENCY_MAX_MS, LATENCY_OK_MS, type Latency, type Meter } from './audio/engine';
+import { AudioEngine, LATENCY_MAX_MS, LATENCY_OK_MS, SAMPLE_RATE, type Latency, type Meter } from './audio/engine';
 import { EMPTY, chainProblem, clampKnob, colorOf, effectOf, type CoreInfo } from './catalog/catalog';
 import {
   ACTIONS,
@@ -753,6 +753,39 @@ export default function App() {
       setMessage(`Não consegui iniciar o áudio: ${String(err instanceof Error ? err.message : err)}`);
     }
   };
+  const [lowLat, setLowLat] = useState(engine.current.lowLatency);
+  /** Liga/desliga a latência mínima; com o áudio ligado, reinicia o áudio e conta se o navegador aceitou. */
+  const toggleLowLatency = async () => {
+    const on = !lowLat;
+    setLowLat(on);
+    if (!started) {
+      await engine.current.setLowLatency(on);
+      return;
+    }
+    const before = engine.current.latency();
+    setStarted(false);
+    try {
+      await engine.current.setLowLatency(on);
+      setStarted(true);
+      engine.current.setMasterVolume((volume / 100) ** 2);
+      await changeSource(sourceKind, inputId);
+      const after = engine.current.latency();
+      if (before && after) {
+        const d = before.total - after.total;
+        setMessage(
+          `Latência ${on ? 'mínima ligada' : 'padrão'}: ${before.total.toFixed(1)} → ${after.total.toFixed(1)} ms. ` +
+            (on
+              ? d > 0.5
+                ? `O navegador aceitou: ${d.toFixed(1)} ms a menos.`
+                : 'O navegador não baixou o buffer neste aparelho (o driver da placa já está no mínimo ou não permite menos).'
+              : '') +
+            (on ? ' Se ouvir estalos, desligue.' : ''),
+        );
+      }
+    } catch (err) {
+      setMessage(`Não consegui reiniciar o áudio: ${String(err instanceof Error ? err.message : err)}`);
+    }
+  };
   const stopAudio = async () => {
     await engine.current.stop();
     setStarted(false);
@@ -786,6 +819,19 @@ export default function App() {
           : []),
       ].join('\n')
     : 'Ligue o áudio para medir a latência';
+  const rateWarn = (() => {
+    if (!latency) return null;
+    const off = [
+      latency.deviceRate && latency.deviceRate !== SAMPLE_RATE ? `saída em ${latency.deviceRate / 1000} kHz` : '',
+      latency.inputRate && latency.inputRate !== SAMPLE_RATE ? `entrada em ${latency.inputRate / 1000} kHz` : '',
+    ].filter(Boolean);
+    if (!off.length) return null;
+    return (
+      `A placa está com ${off.join(' e ')}, e o app trabalha a 44,1 kHz: o navegador reamostra, o que soma alguns ms.\n` +
+      'No Windows: Configurações → Sistema → Som → escolha o dispositivo → Formato: 2 canais, 16 ou 24 bits, 44100 Hz ' +
+      '(na entrada e na saída). Depois recarregue a página.'
+    );
+  })();
   const midiOn = midi.transport === 'bluetooth' ? bleConnected : usbInputs.length > 0;
 
   return (
@@ -798,6 +844,14 @@ export default function App() {
           ) : (
             <button onClick={stopAudio}>■ Pausar</button>
           )}
+          <button
+            className={`lowlat-button${lowLat ? ' on' : ''}`}
+            onClick={() => void toggleLowLatency()}
+            aria-pressed={lowLat}
+            title="Pede ao navegador o menor buffer de áudio possível. Reinicia o áudio; se ouvir estalos, desligue."
+          >
+            ⚡ Latência mínima
+          </button>
           <select value={sourceKind} onChange={(e) => void changeSource(e.target.value as SourceKind, inputId)} aria-label="Fonte">
             <option value="test">Loop de teste</option>
             <option value="live">Entrada ao vivo</option>
@@ -912,6 +966,11 @@ export default function App() {
                   </span>
                   {bypass && <span className="pill bad">BYPASS</span>}
                   {meter.limiting && <span className="pill warm" title="O limitador de saída está segurando o volume: baixe o LEVEL do amp ou do preset">LIMIT</span>}
+                  {rateWarn && (
+                    <span className="pill warm" title={rateWarn}>
+                      {((latency?.deviceRate && latency.deviceRate !== SAMPLE_RATE ? latency.deviceRate : latency?.inputRate) ?? 0) / 1000} kHz
+                    </span>
+                  )}
                   <DispMeters meter={meter} />
                 </div>
 
